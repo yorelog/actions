@@ -1,4 +1,4 @@
-name: Sync Images to Aliyun Registry
+name: Sync Images — ${{ env.SOURCE_IMAGE }} to Aliyun Registry
 
 on:
   workflow_dispatch:
@@ -19,6 +19,7 @@ on:
 
 env:
   ALIYUN_REGISTRY: registry.cn-beijing.aliyuncs.com
+  SOURCE_IMAGE: ${{ github.event.inputs.source_image }}
 
 jobs:
   sync-image:
@@ -28,65 +29,20 @@ jobs:
       packages: write
     
     steps:
-    - name: Smart disk space cleanup
+    - name: Disk space check
       run: |
         set -euo pipefail
 
-        echo "📊 轻量磁盘空间检测..."
+        echo "📊 快速磁盘检查..."
         df -h /
         echo ""
 
-        FREE_MB=$(df -m / | tail -1 | awk '{print $4}')
-        THRESHOLD_MB=15360   # 约15GB，可根据需要调整
-
-        if [ "$FREE_MB" -gt "$THRESHOLD_MB" ]; then
-          FREE_GB=$(awk "BEGIN {printf \"%.1f\", $FREE_MB/1024}")
-          echo "✅ 当前根分区可用 ${FREE_GB}GB，超过阈值，跳过清理。"
-          exit 0
-        fi
-
-        echo "⚠️ 可用空间不足，执行精简清理..."
-        BEFORE_MB=$FREE_MB
-
-        shopt -s nullglob
-        CANDIDATES=(
-          /usr/share/swift
-          /usr/share/miniconda
-          /usr/share/az_*
-          /usr/share/gradle-*
-          /usr/share/dotnet
-          /opt/ghc
-          /usr/local/share/powershell
-          /opt/hostedtoolcache/CodeQL
-          /usr/local/lib/android
-        )
-
-        for pattern in "${CANDIDATES[@]}"; do
-          for target in $pattern; do
-            if [ -e "$target" ]; then
-              SIZE=$(sudo du -sh "$target" 2>/dev/null | cut -f1)
-              echo "🧹 删除 $target (约 $SIZE)..."
-              sudo rm -rf "$target"
-            fi
-          done
-        done
-        shopt -u nullglob
-
-        echo "🧹 清理临时目录..."
-        sudo rm -rf /tmp/* /var/tmp/* || true
-
-        AFTER_MB=$(df -m / | tail -1 | awk '{print $4}')
-        DIFF_MB=$((AFTER_MB - BEFORE_MB))
-
-        if [ "$DIFF_MB" -gt 0 ]; then
-          DIFF_GB=$(awk "BEGIN {printf \"%.2f\", $DIFF_MB/1024}")
-          echo "✅ 释放空间约 ${DIFF_GB}GB"
-        else
-          echo "ℹ️ 清理后可用空间变化不明显"
-        fi
-
-        echo "📊 当前根分区可用:"
-        df -h /
+        echo "📂 列出根目录下三级目录大小（按大小降序，前5），仅报告，不进行清理："
+        # 查找深度3（例如 /a/b/c），对每个目录做du -sh，按人类可读大小排序并显示前5
+        sudo find / -maxdepth 3 -mindepth 3 -type d -xdev -print0 2>/dev/null \
+          | xargs -0 -n1 sudo du -sh 2>/dev/null \
+          | sort -hr \
+          | head -n 5 || true
     
     
     - name: Log in to Aliyun Container Registry
