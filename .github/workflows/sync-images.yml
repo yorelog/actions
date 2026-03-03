@@ -30,21 +30,6 @@ jobs:
       packages: write
     
     steps:
-    - name: Disk space check
-      run: |
-        set -euo pipefail
-
-        echo "📊 快速磁盘检查..."
-        df -h /
-        echo ""
-
-        echo "📂 列出根目录下三级目录大小（按大小降序，前5），仅报告，不进行清理："
-        # 查找深度3（例如 /a/b/c），对每个目录做du -sh，按人类可读大小排序并显示前5
-        sudo find / -maxdepth 3 -mindepth 3 -type d -xdev -print0 2>/dev/null \
-          | xargs -0 -n1 sudo du -sh 2>/dev/null \
-          | sort -hr \
-          | head -n 5 || true
-    
     
     - name: Log in to Aliyun Container Registry
       uses: docker/login-action@v3
